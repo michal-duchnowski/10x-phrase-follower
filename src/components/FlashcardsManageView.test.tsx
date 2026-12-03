@@ -3,6 +3,7 @@ import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import FlashcardsManageView from "./FlashcardsManageView";
+import { buildFlashcardsForecast } from "../lib/flashcards-forecast";
 
 const { apiCall } = vi.hoisted(() => ({ apiCall: vi.fn() }));
 vi.mock("../lib/hooks/useApi", () => ({ useApi: () => ({ apiCall, isAuthenticated: true }) }));
@@ -26,12 +27,20 @@ const direction = (id: string, name: string) => ({
 const card = {
   id: "card",
   phrase_id: "phrase",
-  en_text: "Remember",
-  pl_text: "Pamiętać",
+  en_text: "**Remember**",
+  pl_text: "*Pamiętać*",
   notebook_id: "book",
   notebook_name: "Notebook",
   directions: [direction("en", "en_to_pl"), direction("pl", "pl_to_en")],
 };
+const forecast = buildFlashcardsForecast(
+  [
+    { direction: "en_to_pl", due_at: "2026-12-04T12:00:00Z", fsrs_state: "Review" },
+    { direction: "pl_to_en", due_at: "2026-12-04T12:00:00Z", fsrs_state: "Review" },
+    { direction: "pl_to_en", due_at: "2026-12-03T12:00:00Z", fsrs_state: "Review" },
+  ],
+  new Date("2026-12-03T12:00:00Z")
+);
 function button(text: string) {
   const found = [...container.querySelectorAll("button")].find((item) => item.textContent === text);
   if (!found) throw new Error(`Missing button: ${text}`);
@@ -53,10 +62,12 @@ async function choose(label: string, value: string) {
 beforeEach(async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   apiCall.mockReset();
-  apiCall.mockImplementation(async (_url: string, options?: RequestInit) =>
+  apiCall.mockImplementation(async (url: string, options?: RequestInit) =>
     options?.method === "POST"
       ? { updated: 2 }
-      : { items: [card], total: 1, notebooks: [{ id: "book", name: "Notebook" }], page_size: 50 }
+      : url === "/api/flashcards/forecast"
+        ? forecast
+        : { items: [card], total: 1, notebooks: [{ id: "book", name: "Notebook" }], page_size: 50 }
   );
   Object.defineProperties(HTMLDialogElement.prototype, {
     showModal: {
@@ -84,6 +95,27 @@ afterEach(() => {
 });
 
 describe("flashcard management interactions", () => {
+  it("renders Markdown in both table languages and the change preview", async () => {
+    expect(container.querySelector("tbody strong")?.textContent).toBe("Remember");
+    expect(container.querySelector("tbody em")?.textContent).toBe("Pamiętać");
+    expect(container.querySelector("tbody")?.textContent).not.toContain("*");
+    await click("Now");
+    expect(container.querySelector("dialog strong")?.textContent).toBe("Remember");
+    expect(container.querySelector("dialog em")?.textContent).toBe("Pamiętać");
+    expect(container.querySelector("dialog")?.textContent).not.toContain("*");
+  });
+  it("escapes HTML supplied inside phrase Markdown", async () => {
+    apiCall.mockResolvedValue({
+      items: [{ ...card, en_text: '**Safe** <img src=x onerror="alert(1)">' }],
+      total: 1,
+      notebooks: [],
+      page_size: 50,
+    });
+    await click("Refresh");
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.querySelector("tbody strong")?.textContent).toBe("Safe");
+    expect(container.querySelector("tbody")?.textContent).toContain('<img src=x onerror="alert(1)">');
+  });
   it("previews both directions by default and cancels without writing", async () => {
     await click("Reset");
     const dialog = container.querySelector("dialog");
@@ -134,5 +166,42 @@ describe("flashcard management interactions", () => {
     await click("Cancel");
     await click("Refresh");
     expect(container.querySelector("dialog")?.open).toBe(false);
+  });
+  it("loads the chart only on demand and switches grouping and direction without fetching again", async () => {
+    const calls = () => apiCall.mock.calls.filter(([url]) => url === "/api/flashcards/forecast");
+    expect(calls()).toHaveLength(0);
+    expect(container.querySelector("#flashcards-forecast")).toBeNull();
+    await click("Show review schedule");
+    expect(calls()).toHaveLength(1);
+    const panel = container.querySelector("#flashcards-forecast");
+    expect(panel?.textContent).toContain("independent of table filters");
+    expect(panel?.querySelectorAll("tbody tr")).toHaveLength(30);
+    expect(panel?.querySelectorAll("tbody tr")[1].lastElementChild?.textContent).toBe("2");
+    await choose("Count directions", "en_to_pl");
+    expect(panel?.querySelectorAll("tbody tr")[1].lastElementChild?.textContent).toBe("1");
+    await click("12 weeks");
+    expect(panel?.querySelectorAll("tbody tr")).toHaveLength(12);
+    expect(panel?.querySelectorAll("tbody tr")[0].lastElementChild?.textContent).toBe("1");
+    expect(calls()).toHaveLength(1);
+    await click("Hide review schedule");
+    expect(container.querySelector("#flashcards-forecast")).toBeNull();
+    await click("Show review schedule");
+    expect(calls()).toHaveLength(2);
+  });
+  it("refreshes the open schedule after changing card dates", async () => {
+    await click("Show review schedule");
+    await click("Now");
+    await click("Apply changes");
+    expect(apiCall.mock.calls.filter(([url]) => url === "/api/flashcards/forecast")).toHaveLength(2);
+  });
+  it("offers a retry when loading the chart fails", async () => {
+    apiCall.mockRejectedValueOnce(new Error("Schedule unavailable"));
+    await click("Show review schedule");
+    expect(container.querySelector('#flashcards-forecast [role="alert"]')?.textContent).toContain(
+      "Schedule unavailable"
+    );
+    await click("Refresh schedule");
+    expect(container.querySelector('#flashcards-forecast [role="alert"]')).toBeNull();
+    expect(container.querySelectorAll("#flashcards-forecast tbody tr")).toHaveLength(30);
   });
 });

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useApi } from "../lib/hooks/useApi";
 import { Button } from "./ui/button";
+import { parseMarkdownToHtml } from "../lib/utils";
+import FlashcardsForecastView from "./FlashcardsForecastView";
 import {
   proposedDue,
   type ManagedFlashcard,
@@ -39,6 +41,12 @@ function dueText(direction: ManagedDirection) {
   return `${dateText(direction.due_at)} · ${days <= 0 ? "due now" : `in ${days} days`}`;
 }
 
+function PhraseText({ text, className = "" }: { text: string; className?: string }) {
+  return (
+    <div className={`markdown-content ${className}`} dangerouslySetInnerHTML={{ __html: parseMarkdownToHtml(text) }} />
+  );
+}
+
 export default function FlashcardsManageView() {
   const { apiCall, isAuthenticated } = useApi();
   const [data, setData] = useState<ListResponse | null>(null);
@@ -62,6 +70,7 @@ export default function FlashcardsManageView() {
   const [action, setAction] = useState<ManageAction>("half");
   const [targetDate, setTargetDate] = useState("");
   const [preview, setPreview] = useState<Preview | null>(null);
+  const [forecastOpen, setForecastOpen] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -185,11 +194,20 @@ export default function FlashcardsManageView() {
       <a href="/flashcards" className="text-sm text-muted-foreground hover:text-foreground">
         ← Back to Flashcards
       </a>
-      <div>
-        <h1 className="text-2xl font-semibold">Manage flashcards</h1>
-        <p className="mt-2 text-muted-foreground">
-          Find a phrase, bring its next review closer, or start learning it again.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold">Manage flashcards</h1>
+          <p className="mt-2 text-muted-foreground">
+            Find a phrase, bring its next review closer, or start learning it again.
+          </p>
+        </div>
+        <Button
+          aria-expanded={forecastOpen}
+          aria-controls="flashcards-forecast"
+          onClick={() => setForecastOpen((open) => !open)}
+        >
+          {forecastOpen ? "Hide review schedule" : "Show review schedule"}
+        </Button>
       </div>
       {error && !preview && (
         <p role="alert" className="text-destructive">
@@ -201,6 +219,7 @@ export default function FlashcardsManageView() {
           {notice}
         </p>
       )}
+      {forecastOpen && <FlashcardsForecastView revision={reload} />}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <label className="grid gap-1 text-sm">
           Search English / Polish
@@ -374,8 +393,8 @@ export default function FlashcardsManageView() {
                     />
                   </td>
                   <td className="min-w-60 max-w-md break-words p-3">
-                    <div className="font-medium">{card.en_text}</div>
-                    <div className="mt-1 text-muted-foreground">{card.pl_text}</div>
+                    <PhraseText text={card.en_text} className="font-medium" />
+                    <PhraseText text={card.pl_text} className="mt-1 text-muted-foreground" />
                   </td>
                   <td className="p-3">{card.notebook_name}</td>
                   {(["en_to_pl", "pl_to_en"] as const).map((direction) => {
@@ -481,11 +500,9 @@ export default function FlashcardsManageView() {
                   {preview.rows.map((row) => (
                     <tr key={row.direction.id} className="border-t border-border">
                       <td className="p-2">
-                        {row.card.en_text}
-                        <br />
-                        <span className="text-muted-foreground">
-                          {row.card.pl_text} · {directionName(row.direction.direction)}
-                        </span>
+                        <PhraseText text={row.card.en_text} />
+                        <PhraseText text={row.card.pl_text} className="text-muted-foreground" />
+                        <span className="text-muted-foreground">{directionName(row.direction.direction)}</span>
                       </td>
                       <td className="p-2">{dueText(row.direction)}</td>
                       <td className="p-2">
