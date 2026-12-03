@@ -5,6 +5,7 @@ import { ToastProvider, useToast } from "./ui/toast";
 import GenerateAudioButton from "./GenerateAudioButton";
 import ExportZipButton from "./ExportZipButton";
 import MobileActionMenu from "./MobileActionMenu";
+import NotebookTrainingMenu from "./NotebookTrainingMenu";
 import PhraseLearningHintModal from "./PhraseLearningHintModal";
 import StoryModal from "./StoryModal";
 import IllustrationWizard from "./IllustrationWizard";
@@ -826,11 +827,7 @@ function NotebookViewContent({ notebookId }: NotebookViewProps) {
                     Learn
                   </a>
                 </Button>
-                <Button asChild size="sm" variant="default" className="shrink-0">
-                  <a href={trainingHref()} title="Train phrases in both directions">
-                    Training
-                  </a>
-                </Button>
+                <NotebookTrainingMenu href={trainingHref()} />
                 {!isVirtualNotebook(notebookId) && (
                   <GenerateAudioButton
                     notebookId={notebookId}
@@ -902,11 +899,7 @@ function NotebookViewContent({ notebookId }: NotebookViewProps) {
                     Learn
                   </a>
                 </Button>
-                <Button asChild size="lg" variant="default" className="w-full">
-                  <a href={trainingHref()} title="Train phrases in both directions">
-                    Training
-                  </a>
-                </Button>
+                <NotebookTrainingMenu href={trainingHref()} size="lg" />
                 {!isVirtualNotebook(notebookId) && (
                   <Button asChild size="lg" variant="outline" className="shrink-0 px-3" title="Import phrases">
                     <a href={`/import?notebookId=${encodeURIComponent(notebookId)}`} aria-label="Import phrases">
@@ -1207,11 +1200,7 @@ function NotebookViewContent({ notebookId }: NotebookViewProps) {
                         Learn
                       </a>
                     </Button>
-                    <Button asChild variant="default" size="sm">
-                      <a href={trainingHref(true)} title="Train selected phrases in both directions">
-                        Training
-                      </a>
-                    </Button>
+                    <NotebookTrainingMenu href={trainingHref(true)} />
                     <Button variant="default" size="sm" onClick={handleAddToFlashcards}>
                       <Layers className="size-4" /> Add to Flashcards
                     </Button>

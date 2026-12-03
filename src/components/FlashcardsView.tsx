@@ -28,10 +28,10 @@ import PhraseImage from "./PhraseImage";
 import { DEFAULT_IMAGE_MAX_WIDTH, DEFAULT_IMAGE_MAX_HEIGHT } from "../lib/phrase-image";
 import { parseMarkdownToHtml } from "../lib/utils";
 import type { LearnManifestDTO } from "../types";
-import { createNotebookTrainingCards } from "../lib/notebook-training";
+import { createNotebookTrainingCards, type TrainingDirection } from "../lib/notebook-training";
 
 interface FlashcardsViewProps {
-  notebookTraining?: { manifestUrl: string; returnUrl: string };
+  notebookTraining?: { manifestUrl: string; returnUrl: string; direction: TrainingDirection };
 }
 
 interface SessionCard {
@@ -112,6 +112,7 @@ function FlashcardsContent({ notebookTraining }: FlashcardsViewProps) {
   const [notebookLoading, setNotebookLoading] = useState(Boolean(notebookTraining));
   const [notebookError, setNotebookError] = useState<string | null>(null);
   const notebookManifestUrl = notebookTraining?.manifestUrl;
+  const notebookTrainingDirection = notebookTraining?.direction;
   const current = cards[index];
   usePrefetchPhraseImage(current?.image_url);
   const loadOverview = async () => {
@@ -194,7 +195,7 @@ function FlashcardsContent({ notebookTraining }: FlashcardsViewProps) {
     setNotebookError(null);
     try {
       const manifest = await apiCall<LearnManifestDTO>(notebookManifestUrl);
-      const trainingCards = createNotebookTrainingCards(manifest.phrases);
+      const trainingCards = createNotebookTrainingCards(manifest.phrases, notebookTrainingDirection);
       setCards(trainingCards);
       setIndex(0);
       setSessionMode("training");
@@ -210,7 +211,7 @@ function FlashcardsContent({ notebookTraining }: FlashcardsViewProps) {
     } finally {
       setNotebookLoading(false);
     }
-  }, [apiCall, notebookManifestUrl]);
+  }, [apiCall, notebookManifestUrl, notebookTrainingDirection]);
   useEffect(() => {
     if (isAuthenticated) void startNotebookTraining();
   }, [isAuthenticated, startNotebookTraining]);

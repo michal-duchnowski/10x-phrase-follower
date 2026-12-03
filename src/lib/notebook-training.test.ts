@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { LearnPhraseDTO } from "../types";
-import { createNotebookTrainingCards } from "./notebook-training";
+import { createNotebookTrainingCards, parseTrainingDirection } from "./notebook-training";
 
 const phrases: LearnPhraseDTO[] = [
   {
@@ -29,6 +29,28 @@ const phrases: LearnPhraseDTO[] = [
 afterEach(() => vi.restoreAllMocks());
 
 describe("notebook training", () => {
+  it.each([
+    ["pl_to_en", "kot", "cat"],
+    ["en_to_pl", "cat", "kot"],
+  ] as const)("includes only %s cards for the selected phrases", (direction, prompt, answer) => {
+    const cards = createNotebookTrainingCards(phrases.slice(0, 1), direction);
+    expect(cards).toHaveLength(1);
+    expect(cards[0]).toMatchObject({
+      phrase_id: "phrase-one",
+      direction,
+      prompt_text: prompt,
+      expected_answer: answer,
+    });
+  });
+
+  it("accepts single directions and defaults missing or invalid directions to both", () => {
+    expect(parseTrainingDirection("pl_to_en")).toBe("pl_to_en");
+    expect(parseTrainingDirection("en_to_pl")).toBe("en_to_pl");
+    expect(parseTrainingDirection("both")).toBe("both");
+    expect(parseTrainingDirection(null)).toBe("both");
+    expect(parseTrainingDirection("invalid")).toBe("both");
+  });
+
   it("includes each selected phrase in both directions even without audio or saved flashcards", () => {
     const cards = createNotebookTrainingCards(phrases.slice(0, 1));
     expect(cards).toHaveLength(2);

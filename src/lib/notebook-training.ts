@@ -1,4 +1,10 @@
-import type { LearnManifestDTO } from "../types";
+import type { LearnDirection, LearnManifestDTO } from "../types";
+
+export type TrainingDirection = LearnDirection | "both";
+
+export function parseTrainingDirection(value: string | null): TrainingDirection {
+  return value === "en_to_pl" || value === "pl_to_en" ? value : "both";
+}
 
 export interface TrainingCard {
   direction_id: string;
@@ -12,10 +18,14 @@ export interface TrainingCard {
   image_url?: string | null;
 }
 
-/** Both directions enter one shuffled queue, without creating saved flashcards. */
-export function createNotebookTrainingCards(phrases: LearnManifestDTO["phrases"]): TrainingCard[] {
+/** Selected directions enter one shuffled queue, without creating saved flashcards. */
+export function createNotebookTrainingCards(
+  phrases: LearnManifestDTO["phrases"],
+  trainingDirection: TrainingDirection = "both"
+): TrainingCard[] {
+  const directions = trainingDirection === "both" ? (["en_to_pl", "pl_to_en"] as const) : [trainingDirection];
   const cards = phrases.flatMap((phrase) =>
-    (["en_to_pl", "pl_to_en"] as const).map((direction) => ({
+    directions.map((direction) => ({
       direction_id: `${phrase.id}:${direction}`,
       phrase_id: phrase.id,
       direction,
