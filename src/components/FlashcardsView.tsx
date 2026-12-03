@@ -10,6 +10,7 @@ import {
   Play,
   Plus,
   Settings2,
+  ListFilter,
   Download,
   Volume2,
   XCircle,
@@ -804,12 +805,17 @@ function FlashcardsContent({ notebookTraining }: FlashcardsViewProps) {
   }
   return (
     <section className="mx-auto max-w-3xl py-8">
-      <div className="flex items-start justify-between gap-4">
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold">Flashcards</h1>
           <p className="mt-1 text-muted-foreground">Long-term practice for selected phrases.</p>
         </div>
         <div className="flex gap-2">
+          <Button size="icon" asChild>
+            <a href="/flashcards/manage" title="Manage flashcards" aria-label="Manage flashcards">
+              <ListFilter />
+            </a>
+          </Button>
           <Button
             variant="secondary"
             size="icon"

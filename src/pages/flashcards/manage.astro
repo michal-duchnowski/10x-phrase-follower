@@ -1,0 +1,9 @@
+---
+import AppLayout from "../../layouts/AppLayout.astro";
+import AuthGuard from "../../components/AuthGuard";
+import FlashcardsManageView from "../../components/FlashcardsManageView";
+---
+
+<AppLayout title="Manage flashcards - Phrase Follower" currentPath="/flashcards">
+  <AuthGuard client:load><FlashcardsManageView client:load /></AuthGuard>
+</AppLayout>

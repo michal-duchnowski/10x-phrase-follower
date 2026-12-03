@@ -56,10 +56,16 @@ export const POST: APIRoute = withErrorHandling(async (context: APIContext) => {
     p_user_answer: body.user_answer,
     p_expected: expected,
     p_prompt: prompt,
-    p_previous: serializeCard(scheduled.previous),
+    // Keep database timestamp precision when checking for concurrent changes.
+    p_previous: {
+      ...serializeCard(scheduled.previous),
+      due_at: direction.due_at,
+      last_review_at: direction.last_review_at,
+    },
     p_next: next,
     p_log: scheduled.log,
   });
+  if (writeError?.code === "40001") throw ApiErrors.conflict("Flashcard changed. Reload the session and try again.");
   if (writeError) throw ApiErrors.internal("Failed to save review");
   return Response.json({ match: checked, next_due_at: next.due_at });
 });
