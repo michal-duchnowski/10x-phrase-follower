@@ -14,6 +14,7 @@ export const POST: APIRoute = withErrorHandling(async (context: APIContext) => {
   const body = await context.request.json().catch(() => ({}));
   const completed = new Set(Array.isArray(body.completed_direction_ids) ? body.completed_direction_ids : []);
   const includeMoreNew = body.include_more_new === true;
+  const reviewAllDueToday = body.review_all_due_today === true;
   const now = new Date().toISOString();
   const today = getFlashcardsDay();
   const { data: settings } = await db.from("flashcard_settings").select("*").eq("user_id", userId).maybeSingle();
@@ -30,9 +31,6 @@ export const POST: APIRoute = withErrorHandling(async (context: APIContext) => {
       .order("id")
   );
   if (!directions?.length) return Response.json({ cards: [] });
-  const introductions = await fetchAllRows<any>(
-    db.from("flashcard_phrase_introductions").select("phrase_id,introduced_on").eq("user_id", userId).order("phrase_id")
-  );
   const cards = (directions ?? []).map((direction: any) =>
     Array.isArray(direction.flashcards) ? direction.flashcards[0] : direction.flashcards
   );
@@ -55,6 +53,15 @@ export const POST: APIRoute = withErrorHandling(async (context: APIContext) => {
     };
   };
   const available = (directions ?? []).filter((d: any) => !completed.has(d.id));
+  if (reviewAllDueToday) {
+    const reviews = available.filter(
+      (d: any) => d.fsrs_state !== "New" && getFlashcardsDay(new Date(d.due_at)) <= today
+    );
+    return Response.json({ cards: spaceDirections(reviews.map(makeCard)) });
+  }
+  const introductions = await fetchAllRows<any>(
+    db.from("flashcard_phrase_introductions").select("phrase_id,introduced_on").eq("user_id", userId).order("phrase_id")
+  );
   const reviews = available
     .filter((d: any) => d.fsrs_state !== "New" && d.due_at <= now)
     .slice(0, config.review_cards_per_batch);

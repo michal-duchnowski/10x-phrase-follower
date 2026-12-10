@@ -48,6 +48,7 @@ interface SessionCard {
 }
 interface Overview {
   due_reviews: number;
+  due_today_reviews: number;
   overdue_reviews: number;
   new_phrases: number;
   active_flashcards: number;
@@ -299,12 +300,12 @@ function FlashcardsContent({ notebookTraining }: FlashcardsViewProps) {
     window.addEventListener("keydown", handleRatingShortcut);
     return () => window.removeEventListener("keydown", handleRatingShortcut);
   }, [checked, busy, detailsOpen, drillActive, current, sessionMode]);
-  const start = async (includeMoreNew = false) => {
+  const start = async (includeMoreNew = false, reviewAllDueToday = false) => {
     setBusy(true);
     try {
       const data = await apiCall<{ cards: SessionCard[] }>("/api/flashcards/session", {
         method: "POST",
-        body: JSON.stringify({ include_more_new: includeMoreNew }),
+        body: JSON.stringify({ include_more_new: includeMoreNew, review_all_due_today: reviewAllDueToday }),
       });
       setCards(data.cards);
       setIndex(0);
@@ -586,9 +587,17 @@ function FlashcardsContent({ notebookTraining }: FlashcardsViewProps) {
           {trainingCompleted ? "No review statistics or schedule were changed." : "Your reviews have been saved."}
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-2">
-          <Button onClick={() => void start()}>
+          <Button onClick={() => void start()} disabled={busy}>
             <Play />
             Start session
+          </Button>
+          <Button
+            variant="secondary"
+            onClick={() => void start(false, true)}
+            disabled={busy || !overview?.due_today_reviews}
+          >
+            <Play />
+            Review all due today
           </Button>
           {overview?.can_add_new_phrases && (
             <Button variant="secondary" onClick={() => void start(true)}>
@@ -1056,8 +1065,9 @@ function FlashcardsContent({ notebookTraining }: FlashcardsViewProps) {
           )}
         </section>
       )}
-      <div className="mt-10 grid gap-6 sm:grid-cols-4">
+      <div className="mt-10 grid gap-6 sm:grid-cols-5">
         <Metric label="Due now" value={overview?.due_reviews ?? 0} />
+        <Metric label="Due today" value={overview?.due_today_reviews ?? 0} />
         <Metric label="Overdue" value={overview?.overdue_reviews ?? 0} />
         <Metric label="New phrases" value={overview?.new_phrases ?? 0} />
         <Metric label="Active flashcards" value={overview?.active_flashcards ?? 0} />
@@ -1065,6 +1075,14 @@ function FlashcardsContent({ notebookTraining }: FlashcardsViewProps) {
       <div className="mt-10 flex flex-wrap gap-2">
         <Button onClick={() => void start()} disabled={busy}>
           {busy ? <LoaderCircle className="animate-spin" /> : <Play />}Start session
+        </Button>
+        <Button
+          variant="secondary"
+          onClick={() => void start(false, true)}
+          disabled={busy || !overview?.due_today_reviews}
+        >
+          <Play />
+          Review all due today
         </Button>
         {overview?.can_add_new_phrases && (
           <Button variant="secondary" onClick={() => void start(true)} disabled={busy}>

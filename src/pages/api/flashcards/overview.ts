@@ -35,6 +35,9 @@ export const GET: APIRoute = withErrorHandling(async (context: APIContext) => {
   if (settingsResult.error) throw new Error("Failed to load flashcard settings");
   const settings = settingsResult.data;
   const due = (directions ?? []).filter((d: any) => d.fsrs_state !== "New" && d.due_at <= now).length;
+  const dueToday = (directions ?? []).filter(
+    (d: any) => d.fsrs_state !== "New" && getFlashcardsDay(new Date(d.due_at)) <= today
+  ).length;
   const overdue = (directions ?? []).filter(
     (d: any) => d.fsrs_state !== "New" && d.due_at < start.toISOString()
   ).length;
@@ -74,6 +77,7 @@ export const GET: APIRoute = withErrorHandling(async (context: APIContext) => {
   };
   return Response.json({
     due_reviews: due,
+    due_today_reviews: dueToday,
     overdue_reviews: overdue,
     new_phrases: newPhraseIds.size,
     active_flashcards: activeFlashcardIds.size,

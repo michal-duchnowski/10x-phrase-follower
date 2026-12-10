@@ -146,6 +146,59 @@ describe("flashcard overview and session pagination", () => {
     expect(range).toHaveBeenCalledWith("flashcard_phrase_introductions", 1000, 1999);
   });
 
+  it.each([
+    ["2026-11-05T12:00:00Z", "2026-11-05T22:59:59.999Z", "2026-11-05T23:00:00Z"],
+    ["2026-07-05T12:00:00Z", "2026-07-05T21:59:59.999Z", "2026-07-05T22:00:00Z"],
+    ["2026-03-29T00:30:00Z", "2026-03-29T21:59:59.999Z", "2026-03-29T22:00:00Z"],
+    ["2026-10-25T00:30:00Z", "2026-10-25T22:59:59.999Z", "2026-10-25T23:00:00Z"],
+  ])("uses the Warsaw day boundary for counts and sessions at %s", async (now, tonight, tomorrow) => {
+    vi.setSystemTime(new Date(now));
+    const { insert } = mockDatabase([
+      direction(0, "Review", "2026-01-01T12:00:00Z"),
+      direction(2, "Learning", tonight),
+      direction(4, "Relearning", tonight),
+      direction(6, "Review", tomorrow),
+      direction(8, "New", tonight),
+    ]);
+    const overview = await GET(context());
+    expect(await overview.json()).toMatchObject({ due_reviews: 1, due_today_reviews: 3 });
+
+    const session = await POST(context({ review_all_due_today: true }));
+    expect((await session.json()).cards.map((card: { direction_id: string }) => card.direction_id)).toEqual([
+      "direction-0",
+      "direction-2",
+      "direction-4",
+    ]);
+    expect(insert).not.toHaveBeenCalled();
+  });
+
+  it("loads all today's reviews beyond pagination and batch limits while keeping standard sessions limited", async () => {
+    const { insert } = mockDatabase([
+      ...Array.from({ length: 1002 }, (_, index) => direction(index, "Review", "2026-11-05T11:00:00Z")),
+      direction(1002, "Review", "2026-11-05T20:00:00Z"),
+      direction(1003, "Review", "2026-11-06T12:00:00Z"),
+      direction(1004),
+    ]);
+    const standard = await POST(context());
+    expect((await standard.json()).cards).toHaveLength(50);
+
+    const overview = await GET(context());
+    expect(await overview.json()).toMatchObject({ due_reviews: 1002, due_today_reviews: 1003 });
+    const session = await POST(context({ review_all_due_today: true, completed_direction_ids: ["direction-0"] }));
+    const { cards } = await session.json();
+    expect(cards).toHaveLength(1002);
+    expect(cards.some((card: { direction_id: string }) => card.direction_id === "direction-1002")).toBe(true);
+    expect(cards.some((card: { direction_id: string }) => card.direction_id === "direction-0")).toBe(false);
+    expect(insert).not.toHaveBeenCalled();
+  });
+
+  it("keeps future reviews out of standard sessions and returns an empty all-day session when nothing is due", async () => {
+    mockDatabase([direction(0, "Review", "2026-11-05T20:00:00Z")]);
+    expect((await (await POST(context())).json()).cards).toEqual([]);
+    mockDatabase([direction(0, "Review", "2026-11-06T12:00:00Z"), direction(2)]);
+    expect((await (await POST(context({ review_all_due_today: true }))).json()).cards).toEqual([]);
+  });
+
   it("excludes completed directions when resuming a new phrase", async () => {
     mockDatabase([direction(0), direction(1)], [{ phrase_id: "phrase-0", introduced_on: "2026-11-05" }]);
     const response = await POST(context({ completed_direction_ids: ["direction-0"] }));
