@@ -12,7 +12,6 @@ import {
   Settings2,
   ListFilter,
   Download,
-  Volume2,
   XCircle,
   Sparkles,
 } from "lucide-react";
@@ -22,7 +21,10 @@ import { useApi } from "../lib/hooks/useApi";
 import { useFlashcardViewport } from "../lib/hooks/useFlashcardViewport";
 import { usePrefetchPhraseImage } from "../lib/hooks/usePrefetchPhraseImage";
 import { checkFlashcardAnswer, shouldRequireExactEnglishMatch } from "../lib/fsrs.service";
-import { FlashcardAudioCache } from "../lib/flashcard-audio-cache";
+import { FlashcardAudioCache, type FlashcardAudioSource } from "../lib/flashcard-audio-cache";
+import { FlashcardAudioPlayer } from "../lib/flashcard-audio-player";
+import FlashcardAudioButton from "./FlashcardAudioButton";
+import audioUnlockUrl from "../assets/silence-800ms.mp3?url";
 import PhraseLearningHintModal from "./PhraseLearningHintModal";
 import StoryModal from "./StoryModal";
 import PhraseImage from "./PhraseImage";
@@ -86,7 +88,7 @@ interface DifficultCard {
 function FlashcardsContent({ notebookTraining }: FlashcardsViewProps) {
   const { apiCall, isAuthenticated } = useApi();
   const { addToast } = useToast();
-  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const audioPlayerRef = useRef<FlashcardAudioPlayer | null>(null);
   const audioCacheRef = useRef<FlashcardAudioCache | null>(null);
   const answerRef = useRef<HTMLTextAreaElement | null>(null);
   const actionsRef = useRef<HTMLDivElement | null>(null);
@@ -218,27 +220,28 @@ function FlashcardsContent({ notebookTraining }: FlashcardsViewProps) {
     if (isAuthenticated) void startNotebookTraining();
   }, [isAuthenticated, startNotebookTraining]);
   useEffect(() => {
-    const cache = FlashcardAudioCache.forBrowser(async (phraseId) => {
-      const { url } = await apiCall<{ url: string | null }>(
-        `/api/flashcards/audio?phrase_id=${encodeURIComponent(phraseId)}`
+    const cache = FlashcardAudioCache.forBrowser(async (phraseId, variant) => {
+      const source = await apiCall<FlashcardAudioSource | { url: null }>(
+        `/api/flashcards/audio?phrase_id=${encodeURIComponent(phraseId)}${variant === "primary" ? "" : `&voice_slot=${variant}`}`
       );
-      return url;
+      return source.url ? (source as FlashcardAudioSource) : null;
     });
+    const player = new FlashcardAudioPlayer(new Audio(), cache, audioUnlockUrl);
+    audioPlayerRef.current = player;
     audioCacheRef.current = cache;
     return () => {
+      player.stop();
+      if (audioPlayerRef.current === player) audioPlayerRef.current = null;
       cache.dispose();
       if (audioCacheRef.current === cache) audioCacheRef.current = null;
     };
   }, [apiCall]);
-  useEffect(
-    () => () => {
-      audioRef.current?.pause();
-    },
-    []
-  );
+  useEffect(() => {
+    audioPlayerRef.current?.stop();
+  }, [current?.direction_id, index, cards.length]);
   useEffect(() => {
     const phraseIds = cards.slice(index, index + 3).map((card) => card.phrase_id);
-    if (phraseIds.length > 0) void audioCacheRef.current?.prefetchWindow(phraseIds);
+    void audioCacheRef.current?.prefetchWindow(phraseIds);
   }, [cards, index]);
   useEffect(() => {
     if (!current || detailsOpen || (checked && !drillActive)) return;
@@ -277,7 +280,7 @@ function FlashcardsContent({ notebookTraining }: FlashcardsViewProps) {
       }
       if (event.key === "0") {
         event.preventDefault();
-        void playEnglish();
+        void playEnglish(event.shiftKey);
         return;
       }
       if (event.key.toLowerCase() === "r" && checked.kind !== "manual") {
@@ -352,15 +355,10 @@ function FlashcardsContent({ notebookTraining }: FlashcardsViewProps) {
     setDetailsOpen(false);
     setDifficultOpen(false);
   };
-  const playEnglish = async () => {
+  const playEnglish = async (allVoices = false) => {
     if (!current) return;
     try {
-      const url = await audioCacheRef.current?.get(current.phrase_id);
-      if (!url) return;
-      audioRef.current?.pause();
-      const audio = new Audio(url);
-      audioRef.current = audio;
-      await audio.play();
+      await audioPlayerRef.current?.play(current.phrase_id, allVoices);
     } catch {
       addToast({
         type: "error",
@@ -485,7 +483,7 @@ function FlashcardsContent({ notebookTraining }: FlashcardsViewProps) {
   };
   const rate = (rating: Rating) => {
     if (!current || !checked) return;
-    audioRef.current?.pause();
+    audioPlayerRef.current?.stop();
     if (sessionMode === "training") {
       setCards((previous) => (rating === "Again" ? [...previous.slice(1), previous[0]] : previous.slice(1)));
       setIndex(0);
@@ -756,16 +754,7 @@ function FlashcardsContent({ notebookTraining }: FlashcardsViewProps) {
                 >
                   <span className="text-sm font-bold">{drillTarget}×</span>
                 </Button>
-                <Button
-                  variant="secondary"
-                  size="icon"
-                  className="size-11 sm:size-9"
-                  onClick={() => void playEnglish()}
-                  title="Play English audio (shortcut: 0)"
-                  aria-label="Play English audio. Shortcut: 0"
-                >
-                  <Volume2 />
-                </Button>
+                <FlashcardAudioButton key={current.direction_id} onPlay={(allVoices) => void playEnglish(allVoices)} />
               </div>
               <div
                 className="col-span-2 text-xl leading-7 text-foreground sm:hidden"

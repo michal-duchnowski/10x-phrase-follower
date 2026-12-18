@@ -169,6 +169,14 @@ Reuse:
 
 Flashcards should only read existing audio in v1. If audio is missing, the card remains usable.
 
+Speaker interaction:
+
+- Tap/click plays the first available English voice (EN1, falling back to EN2 or EN3).
+- Hold for 900 ms and release to play all available English voices in order, with 800 ms gaps. The button shows hold/release feedback. Shift+Enter on the focused speaker also plays all voices.
+- Prefetch remains limited to the first available voice for the current card and the next two cards. Additional voices download only after requesting all voices and are retained within that same sliding window.
+- A new playback request or leaving the card cancels the old sequence, including pending downloads and gaps. Scrolling, moving off the button, or cancelling touch cancels the gesture.
+- Playback reuses one media element for mobile playback permission. A cached silent asset is used only to unlock that element when primary audio is still loading; the gaps use timers, with no MP3 concatenation or export changes.
+
 Audio timing:
 
 - `en_to_pl`: auto-play English audio before answering, because English is the prompt.

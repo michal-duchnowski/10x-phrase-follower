@@ -1,8 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { FlashcardAudioCache } from "./flashcard-audio-cache";
+import { FlashcardAudioCache, type EnglishVoiceSlot } from "./flashcard-audio-cache";
 
 function createCache() {
-  const resolveAudioUrl = vi.fn(async (phraseId: string) => `https://audio.test/${phraseId}.mp3`);
+  const resolveAudioUrl = vi.fn(async (phraseId: string, variant: "primary" | EnglishVoiceSlot) => ({
+    url: `https://audio.test/${phraseId}/${variant}.mp3`,
+    voice_slot: variant === "primary" ? ("EN1" as const) : variant,
+  }));
   const fetchAudio = vi.fn(async () => new Blob(["audio"]));
   const createObjectUrl = vi.fn(() => `blob:${createObjectUrl.mock.calls.length}`);
   const revokeObjectUrl = vi.fn();
@@ -11,6 +14,17 @@ function createCache() {
 }
 
 describe("FlashcardAudioCache", () => {
+  it("loads extra voices only on demand, reuses them, and releases them with their phrase", async () => {
+    const { cache, resolveAudioUrl, fetchAudio, revokeObjectUrl } = createCache();
+    await cache.prefetchWindow(["one", "two"]);
+    expect(resolveAudioUrl.mock.calls.map((call) => call[1])).toEqual(["primary", "primary"]);
+    await cache.get("one", "EN2");
+    await cache.get("one", "EN2");
+    expect(fetchAudio).toHaveBeenCalledTimes(3);
+    await cache.prefetchWindow(["two"]);
+    expect(cache.peek("one", "EN2")).toBeNull();
+    expect(revokeObjectUrl).toHaveBeenCalledWith("blob:3");
+  });
   it("prefetches a current card and two following cards once", async () => {
     const { cache, resolveAudioUrl, fetchAudio } = createCache();
 
@@ -29,7 +43,7 @@ describe("FlashcardAudioCache", () => {
           resolveFetch = resolve;
         })
     );
-    const resolveAudioUrl = vi.fn(async () => "https://audio.test/current.mp3");
+    const resolveAudioUrl = vi.fn(async () => ({ url: "https://audio.test/current.mp3", voice_slot: "EN1" as const }));
     const cache = new FlashcardAudioCache({
       resolveAudioUrl,
       fetchAudio,
